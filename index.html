@@ -34,10 +34,12 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 #pt-card small { color: #9aa6cf; }
 .pt-btn { display: block; width: 100%; margin: 0.45rem 0 0; padding: 0.8rem 0.6rem; border-radius: 0.55rem; border: 1px solid #3b4c8a; background: #24305a; color: #fff; font-size: 1rem; cursor: pointer; }
 .pt-btn.primary { background: #2f6bff; border-color: #2f6bff; font-weight: 600; }
-#pt-fab { position: fixed; right: 0; top: 38%; z-index: 40; display: none; width: 1.7rem; height: 3.6rem; padding: 0; border-radius: 0.6rem 0 0 0.6rem; border: 1px solid #9b3943; border-right: 0; background: rgba(91,57,67,.85); color: #fff; font: bold 1.05rem Arial, sans-serif; cursor: pointer; opacity: 0.8; }
+#pt-fab { position: fixed; right: 0; top: 40%; z-index: 40; display: block; width: 1.9rem; padding: 0.7rem 0; border-radius: 0.6rem 0 0 0.6rem; border: 1px solid #9b3943; border-right: 0; background: rgba(91,57,67,.88); color: #fff; font: bold 0.8rem Arial, sans-serif; letter-spacing: .06em; writing-mode: vertical-rl; text-orientation: mixed; cursor: pointer; opacity: 0.75; }
+#pt-fab.err { opacity: 1; background: #b3263a; }
+#pt-note { width: 100%; height: 5.2rem; box-sizing: border-box; background: #0b1020; color: #fff; border: 1px solid #3b4c8a; border-radius: 0.4rem; font: 1rem Arial, sans-serif; padding: .5rem; margin: .3rem 0; }
 #pt-report { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); }
 #pt-report > div { width: min(36rem, 94vw); background: #151c33; color: #e6e9f5; border-radius: 0.7rem; padding: 1rem; font-family: Arial, sans-serif; }
-#pt-report textarea { width: 100%; height: 40vh; box-sizing: border-box; background: #0b1020; color: #cfe; border: 1px solid #2c3a66; border-radius: 0.4rem; font: 0.72rem monospace; }
+#pt-report textarea#pt-report-text { width: 100%; height: 22vh; box-sizing: border-box; background: #0b1020; color: #cfe; border: 1px solid #2c3a66; border-radius: 0.4rem; font: 0.72rem monospace; }
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -161,6 +163,7 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 			'webgl: ' + webglInfo(),
 			'ses bağlamı: ' + (PT.audioCtxs.map(function (c) { return c.state; }).join(',') || 'yok'),
 			'mobil: ' + PT.isMobile,
+			'not: ' + (((document.getElementById('pt-note') || {}).value || '').trim().slice(0, 600) || '-'),
 			'--- hatalar (son ' + PT.errs.length + ') ---',
 		].concat(PT.errs, ['--- izler ---'], PT.crumbs);
 		return lines.join('\n').slice(0, 7000);
@@ -180,7 +183,7 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 		if (sendForm(PT.buildReport('otomatik:' + kind))) PT.sent++;
 	};
 	PT.sendNow = function () {
-		const t = PT.buildReport('elle gönder');
+		const t = PT.buildReport('elle gönder');   // düğmeye dokunmak o rapor için izindir
 		const ok = sendForm(t);
 		if (ok) PT.sent++;
 		return ok;
@@ -189,16 +192,18 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 	/* ---- arayüz ---- */
 	PT.showFab = function () {
 		const f = document.getElementById('pt-fab');
-		if (f) f.style.display = 'block';
+		if (f) f.classList.add('err');
 	};
 	PT.openReport = function (msg) {
 		const box = document.getElementById('pt-report');
 		if (!box) return;
 		document.getElementById('pt-report-note').textContent = msg || '';
 		document.getElementById('pt-report-text').value = PT.buildReport('elle aç');
-		const canSend = !!(PT.cfg.formUrl && PT.cfg.entryId && PT.consent);
+		document.getElementById('pt-report-send').textContent = 'Gönder';
+		document.getElementById('pt-report-copy').textContent = 'Kopyala';
+		const canSend = !!(PT.cfg.formUrl && PT.cfg.entryId);
 		document.getElementById('pt-report-send').style.display = canSend ? 'block' : 'none';
-		document.getElementById('pt-report-help').textContent = canSend ? '«Geliştiriciye gönder» raporu otomatik iletir; ayrıca bir form sayfası açılmaz.' : 'Bu oturumda gönderim kapalı (başlarken izin vermediniz ya da adres tanımlı değil). Raporu «Kopyala» ile alıp elle iletebilirsiniz.';
+		document.getElementById('pt-report-help').textContent = canSend ? 'Ne olduğunu yazın (isteğe bağlı), sonra «Gönder»e dokunun. Rapor otomatik iletilir; ayrıca bir sayfa açılmaz.' : 'Gönderim adresi tanımlı değil. Raporu «Kopyala» ile alıp elle iletebilirsiniz.';
 		box.style.display = 'flex';
 	};
 
@@ -240,22 +245,23 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 			</div>
 		</div>
 
-		<button id="pt-fab" type="button" aria-label="Hata raporu" title="Hata raporu">!</button>
+		<button id="pt-fab" type="button" aria-label="Hata bildir">HATA BİLDİR</button>
 		<div id="pt-report">
 			<div>
-				<b>Hata raporu</b>
+				<b>Hata bildir</b>
 				<p id="pt-report-note" style="font-size:.85rem;margin:.3rem 0"></p>
-				<p id="pt-report-help" style="font-size:.8rem;margin:.3rem 0;color:#9aa6cf">«Geliştiriciye gönder» raporu otomatik iletir; ayrıca bir form sayfası açılmaz. Gönderim için başlarken izin vermiş olmanız gerekir.</p>
+				<p id="pt-report-help" style="font-size:.85rem;margin:.3rem 0;color:#c9d2f5"></p>
+				<textarea id="pt-note" placeholder="Ne oldu? (ör. Parti adı yazılmıyor)" maxlength="600"></textarea>
 				<textarea id="pt-report-text" readonly></textarea>
 				<button class="pt-btn primary" id="pt-report-copy" type="button">Kopyala</button>
-				<button class="pt-btn" id="pt-report-send" type="button" style="display:none">Geliştiriciye gönder</button>
+				<button class="pt-btn primary" id="pt-report-send" type="button" style="display:none">Gönder</button>
 				<button class="pt-btn" id="pt-report-close" type="button">Kapat</button>
 			</div>
 		</div>
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7242296,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":7242696,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -318,9 +324,10 @@ const engine = new Engine(GODOT_CONFIG);
 			navigator.clipboard.writeText(ta.value).then(done, () => { try { document.execCommand('copy'); done(); } catch (e) {} });
 		} else { try { document.execCommand('copy'); done(); } catch (e) {} }
 	});
+	document.getElementById('pt-note').addEventListener('input', () => { document.getElementById('pt-report-text').value = PT.buildReport('elle aç'); });
 	document.getElementById('pt-report-send').addEventListener('click', () => {
 		const ok = PT.sendNow();
-		document.getElementById('pt-report-send').textContent = ok ? 'Gönderildi ✓ (iletildi; yanıt onayı alınamaz)' : 'Gönderilemedi — Kopyala\'yı kullanın';
+		document.getElementById('pt-report-send').textContent = ok ? 'Gönderildi ✓ Teşekkürler' : 'Gönderilemedi — Kopyala\'yı kullanın';
 	});
 
 	function launch() {
