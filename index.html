@@ -34,7 +34,7 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 #pt-card small { color: #9aa6cf; }
 .pt-btn { display: block; width: 100%; margin: 0.45rem 0 0; padding: 0.8rem 0.6rem; border-radius: 0.55rem; border: 1px solid #3b4c8a; background: #24305a; color: #fff; font-size: 1rem; cursor: pointer; }
 .pt-btn.primary { background: #2f6bff; border-color: #2f6bff; font-weight: 600; }
-#pt-fab { position: fixed; right: 0.6rem; bottom: 0.6rem; z-index: 40; display: none; padding: 0.55rem 0.8rem; border-radius: 1.4rem; border: 1px solid #9b3943; background: #5b3943; color: #fff; font: 0.85rem Arial, sans-serif; cursor: pointer; opacity: 0.92; }
+#pt-fab { position: fixed; right: 0; top: 38%; z-index: 40; display: none; width: 1.7rem; height: 3.6rem; padding: 0; border-radius: 0.6rem 0 0 0.6rem; border: 1px solid #9b3943; border-right: 0; background: rgba(91,57,67,.85); color: #fff; font: bold 1.05rem Arial, sans-serif; cursor: pointer; opacity: 0.8; }
 #pt-report { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); }
 #pt-report > div { width: min(36rem, 94vw); background: #151c33; color: #e6e9f5; border-radius: 0.7rem; padding: 1rem; font-family: Arial, sans-serif; }
 #pt-report textarea { width: 100%; height: 40vh; box-sizing: border-box; background: #0b1020; color: #cfe; border: 1px solid #2c3a66; border-radius: 0.4rem; font: 0.72rem monospace; }
@@ -76,7 +76,7 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 	const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 	if (isMobile) {
 		const real = window.devicePixelRatio || 1;
-		const cap = 1.75;
+		const cap = 3;
 		if (real > cap) {
 			try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return cap; }, configurable: true }); } catch (e) {}
 		}
@@ -198,6 +198,7 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 		document.getElementById('pt-report-text').value = PT.buildReport('elle aç');
 		const canSend = !!(PT.cfg.formUrl && PT.cfg.entryId && PT.consent);
 		document.getElementById('pt-report-send').style.display = canSend ? 'block' : 'none';
+		document.getElementById('pt-report-help').textContent = canSend ? '«Geliştiriciye gönder» raporu otomatik iletir; ayrıca bir form sayfası açılmaz.' : 'Bu oturumda gönderim kapalı (başlarken izin vermediniz ya da adres tanımlı değil). Raporu «Kopyala» ile alıp elle iletebilirsiniz.';
 		box.style.display = 'flex';
 	};
 
@@ -239,11 +240,12 @@ body { color: white; background-color: black; overflow: hidden; touch-action: no
 			</div>
 		</div>
 
-		<button id="pt-fab" type="button">Hata raporu</button>
+		<button id="pt-fab" type="button" aria-label="Hata raporu" title="Hata raporu">!</button>
 		<div id="pt-report">
 			<div>
 				<b>Hata raporu</b>
 				<p id="pt-report-note" style="font-size:.85rem;margin:.3rem 0"></p>
+				<p id="pt-report-help" style="font-size:.8rem;margin:.3rem 0;color:#9aa6cf">«Geliştiriciye gönder» raporu otomatik iletir; ayrıca bir form sayfası açılmaz. Gönderim için başlarken izin vermiş olmanız gerekir.</p>
 				<textarea id="pt-report-text" readonly></textarea>
 				<button class="pt-btn primary" id="pt-report-copy" type="button">Kopyala</button>
 				<button class="pt-btn" id="pt-report-send" type="button" style="display:none">Geliştiriciye gönder</button>
@@ -318,7 +320,7 @@ const engine = new Engine(GODOT_CONFIG);
 	});
 	document.getElementById('pt-report-send').addEventListener('click', () => {
 		const ok = PT.sendNow();
-		document.getElementById('pt-report-send').textContent = ok ? 'Gönderildi' : 'Gönderilemedi';
+		document.getElementById('pt-report-send').textContent = ok ? 'Gönderildi ✓ (iletildi; yanıt onayı alınamaz)' : 'Gönderilemedi — Kopyala\'yı kullanın';
 	});
 
 	function launch() {
