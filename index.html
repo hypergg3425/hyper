@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<!--
+  Türkiye Siyaset Simülasyonu — web kullanıcı testi kabuğu.
+  Godot'un varsayılan web kabuğu (MIT) temel alındı; test katmanı bu projeye özgü ve özgündür.
+  Ayar dosyası: yanındaki playtest-config.json (yoksa/boşsa rapor GÖNDERİLMEZ, yalnızca kopyalanabilir).
+-->
+<html lang="tr">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="theme-color" content="#0a1528">
+		<title>Türkiye Siyaset Simülasyonu — Test Sürümü</title>
+		<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: white; background-color: black; overflow: hidden; touch-action: none; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#status, #status-splash, #status-progress { position: absolute; left: 0; right: 0; }
+#status, #status-splash { top: 0; bottom: 0; }
+#status { background-color: #0a1528; display: flex; flex-direction: column; justify-content: center; align-items: center; visibility: hidden; }
+#status-splash { max-height: 100%; max-width: 100%; margin: auto; }
+#status-splash.show-image--false { display: none; }
+#status-splash.fullsize--true { height: 100%; width: 100%; object-fit: contain; }
+#status-splash.use-filter--false { image-rendering: pixelated; }
+#status-progress, #status-notice { display: none; }
+#status-progress { bottom: 10%; width: 50%; margin: 0 auto; }
+#status-notice { background-color: #5b3943; border-radius: 0.5rem; border: 1px solid #9b3943; color: #e0e0e0; font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif; line-height: 1.3; margin: 0 2rem; overflow: hidden; padding: 1rem; text-align: center; z-index: 1; }
+
+/* ---- test katmanı ---- */
+#pt-consent { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: #0b1020; font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif; }
+#pt-card { max-width: 30rem; margin: 1rem; padding: 1.25rem 1.25rem 1rem; background: #151c33; border: 1px solid #2c3a66; border-radius: 0.75rem; color: #e6e9f5; line-height: 1.45; font-size: 0.95rem; max-height: 94vh; overflow: auto; }
+#pt-card h1 { font-size: 1.15rem; margin: 0 0 0.5rem; }
+#pt-card ul { margin: 0.4rem 0 0.8rem 1.1rem; padding: 0; }
+#pt-card small { color: #9aa6cf; }
+.pt-btn { display: block; width: 100%; margin: 0.45rem 0 0; padding: 0.8rem 0.6rem; border-radius: 0.55rem; border: 1px solid #3b4c8a; background: #24305a; color: #fff; font-size: 1rem; cursor: pointer; }
+.pt-btn.primary { background: #2f6bff; border-color: #2f6bff; font-weight: 600; }
+#pt-fab { position: fixed; right: 0.6rem; bottom: 0.6rem; z-index: 40; display: none; padding: 0.55rem 0.8rem; border-radius: 1.4rem; border: 1px solid #9b3943; background: #5b3943; color: #fff; font: 0.85rem Arial, sans-serif; cursor: pointer; opacity: 0.92; }
+#pt-report { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); }
+#pt-report > div { width: min(36rem, 94vw); background: #151c33; color: #e6e9f5; border-radius: 0.7rem; padding: 1rem; font-family: Arial, sans-serif; }
+#pt-report textarea { width: 100%; height: 40vh; box-sizing: border-box; background: #0b1020; color: #cfe; border: 1px solid #2c3a66; border-radius: 0.4rem; font: 0.72rem monospace; }
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+		<script>
+/* ==== Test katmanı 1/2: motoru yüklemeden ÖNCE kurulur ==== */
+(function () {
+	'use strict';
+	const PT = window.PT = {
+		cfg: { formUrl: '', entryId: '', build: 'yerel', maxSends: 5 },
+		consent: false,        // yalnızca kullanıcı onaylarsa true
+		errs: [],              // son hatalar
+		crumbs: [],            // son izler
+		sent: 0,
+		audioCtxs: [],
+		reloads: 0,
+	};
+	const MAXERR = 30, MAXCRUMB = 40;
+	function now() { return new Date().toISOString().slice(11, 23); }
+	PT.crumb = function (t) {
+		PT.crumbs.push(now() + ' ' + String(t).slice(0, 160));
+		if (PT.crumbs.length > MAXCRUMB) PT.crumbs.shift();
+	};
+	PT.err = function (kind, msg) {
+		const line = now() + ' [' + kind + '] ' + String(msg).slice(0, 600);
+		// aynı mesajı art arda yığma
+		if (PT.errs.length && PT.errs[PT.errs.length - 1].slice(13) === line.slice(13)) return;
+		PT.errs.push(line);
+		if (PT.errs.length > MAXERR) PT.errs.shift();
+		try { sessionStorage.setItem('tss_errs', JSON.stringify(PT.errs)); } catch (e) {}
+		PT.showFab();
+		PT.autoSend(kind);
+	};
+
+	/* mobilde çözünürlük sınırı: yüksek DPR cihazlarda GPU/bellek baskısını azaltır */
+	const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+	if (isMobile) {
+		const real = window.devicePixelRatio || 1;
+		const cap = 1.75;
+		if (real > cap) {
+			try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return cap; }, configurable: true }); } catch (e) {}
+		}
+	}
+	PT.isMobile = isMobile;
+
+	/* AudioContext: kullanıcı dokunuşunda ve sekmeye dönünce sürdür (tarayıcı otomatik oynatma kuralı) */
+	const NativeAC = window.AudioContext || window.webkitAudioContext;
+	if (NativeAC) {
+		const Wrapped = function () {
+			const ctx = new (Function.prototype.bind.apply(NativeAC, [null].concat(Array.prototype.slice.call(arguments))))();
+			PT.audioCtxs.push(ctx);
+			PT.crumb('AudioContext oluştu (' + ctx.state + ')');
+			return ctx;
+		};
+		Wrapped.prototype = NativeAC.prototype;
+		window.AudioContext = Wrapped;
+		if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+	}
+	PT.resumeAudio = function () {
+		PT.audioCtxs.forEach(function (c) { if (c.state === 'suspended' || c.state === 'interrupted') { try { c.resume(); } catch (e) {} } });
+	};
+	['pointerdown', 'touchend', 'keydown'].forEach(function (ev) { window.addEventListener(ev, PT.resumeAudio, { passive: true, capture: true }); });
+	document.addEventListener('visibilitychange', function () {
+		PT.crumb('görünürlük: ' + document.visibilityState);
+		if (document.visibilityState === 'visible') PT.resumeAudio();
+	});
+
+	/* hata kancaları */
+	window.addEventListener('error', function (e) { PT.err('js', (e.message || 'hata') + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)); });
+	window.addEventListener('unhandledrejection', function (e) { PT.err('promise', (e.reason && (e.reason.stack || e.reason.message)) || e.reason); });
+	['error', 'warn'].forEach(function (lvl) {
+		const orig = console[lvl];
+		console[lvl] = function () {
+			try {
+				const txt = Array.prototype.slice.call(arguments).join(' ');
+				if (lvl === 'error' || /SCRIPT ERROR|^ERROR:|USER ERROR/.test(txt)) PT.err('motor-' + lvl, txt);
+			} catch (e) {}
+			return orig.apply(console, arguments);
+		};
+	});
+
+	/* WebGL bağlamı kaybı: mobilde bellek baskısında olur; en fazla 2 kez otomatik yeniden yükle */
+	window.addEventListener('load', function () {
+		const c = document.getElementById('canvas');
+		if (!c) return;
+		c.addEventListener('webglcontextlost', function (ev) {
+			ev.preventDefault();
+			PT.err('webgl', 'bağlam kayboldu');
+			let n = 0;
+			try { n = parseInt(sessionStorage.getItem('tss_reloads') || '0', 10); } catch (e) {}
+			if (n < 2) {
+				try { sessionStorage.setItem('tss_reloads', String(n + 1)); } catch (e) {}
+				setTimeout(function () { location.reload(); }, 400);
+			} else {
+				PT.openReport('Ekran bağlamı tekrar tekrar kayboldu. Raporu kopyalayıp geliştiriciye gönderin.');
+			}
+		}, false);
+	});
+
+	/* ---- rapor ---- */
+	function webglInfo() {
+		try {
+			const cv = document.createElement('canvas');
+			const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+			if (!gl) return 'yok';
+			const ext = gl.getExtension('WEBGL_debug_renderer_info');
+			return (gl instanceof WebGL2RenderingContext ? 'webgl2 ' : 'webgl1 ') + (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?');
+		} catch (e) { return '?'; }
+	}
+	PT.buildReport = function (reason) {
+		const nav = navigator;
+		const lines = [
+			'TSS web test raporu',
+			'sebep: ' + (reason || 'elle'),
+			'sürüm: ' + PT.cfg.build,
+			'zaman: ' + new Date().toISOString(),
+			'tarayıcı: ' + nav.userAgent,
+			'dil: ' + nav.language,
+			'ekran: ' + screen.width + 'x' + screen.height + ' dpr=' + (window.devicePixelRatio || 1) + ' pencere=' + innerWidth + 'x' + innerHeight,
+			'bellek(GB,yaklaşık): ' + (nav.deviceMemory || '?') + ' çekirdek: ' + (nav.hardwareConcurrency || '?'),
+			'webgl: ' + webglInfo(),
+			'ses bağlamı: ' + (PT.audioCtxs.map(function (c) { return c.state; }).join(',') || 'yok'),
+			'mobil: ' + PT.isMobile,
+			'--- hatalar (son ' + PT.errs.length + ') ---',
+		].concat(PT.errs, ['--- izler ---'], PT.crumbs);
+		return lines.join('\n').slice(0, 7000);
+	};
+	function sendForm(text) {
+		const c = PT.cfg;
+		if (!c.formUrl || !c.entryId) return false;
+		const body = new URLSearchParams();
+		body.append(c.entryId, text);
+		try {
+			fetch(c.formUrl, { method: 'POST', mode: 'no-cors', body: body, keepalive: true });
+			return true;
+		} catch (e) { return false; }
+	}
+	PT.autoSend = function (kind) {
+		if (!PT.consent || PT.sent >= PT.cfg.maxSends) return;
+		if (sendForm(PT.buildReport('otomatik:' + kind))) PT.sent++;
+	};
+	PT.sendNow = function () {
+		const t = PT.buildReport('elle gönder');
+		const ok = sendForm(t);
+		if (ok) PT.sent++;
+		return ok;
+	};
+
+	/* ---- arayüz ---- */
+	PT.showFab = function () {
+		const f = document.getElementById('pt-fab');
+		if (f) f.style.display = 'block';
+	};
+	PT.openReport = function (msg) {
+		const box = document.getElementById('pt-report');
+		if (!box) return;
+		document.getElementById('pt-report-note').textContent = msg || '';
+		document.getElementById('pt-report-text').value = PT.buildReport('elle aç');
+		const canSend = !!(PT.cfg.formUrl && PT.cfg.entryId && PT.consent);
+		document.getElementById('pt-report-send').style.display = canSend ? 'block' : 'none';
+		box.style.display = 'flex';
+	};
+
+	/* ayar dosyası (isteğe bağlı) */
+	PT.cfgReady = fetch('playtest-config.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
+		Object.keys(j || {}).forEach(function (k) { PT.cfg[k] = j[k]; });
+	}).catch(function () {});
+	PT.crumb('sayfa açıldı');
+})();
+		</script>
+	</head>
+	<body>
+		<canvas id="canvas">
+			Tarayıcınız canvas desteklemiyor.
+		</canvas>
+
+		<noscript>
+			Bu oyun JavaScript gerektirir.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--false use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<div id="pt-consent">
+			<div id="pt-card">
+				<h1>Türkiye Siyaset Simülasyonu — Test Sürümü</h1>
+				<p>Bu, oyunun <b>tarayıcıda denenen test sürümüdür</b>. Kurgusal bir simülasyondur; gerçek kişi ve kurumların eylemlerini temsil etmez.</p>
+				<ul>
+					<li>İlerlemeniz <b>yalnızca bu tarayıcıda</b> saklanır. Site verilerini silerseniz kayıt gider.</li>
+					<li>Oyunda <b>reklam yoktur</b> (bu sürümde kapalı).</li>
+					<li>Hata olursa, isterseniz <b>hata raporu</b> gönderilebilir: hata iletisi, oyun sürümü, tarayıcı/cihaz türü, ekran boyutu, yaklaşık bellek ve son birkaç iz. <b>Ad, e‑posta, konum veya oyun kaydınız toplanmaz.</b></li>
+				</ul>
+				<button class="pt-btn primary" id="pt-yes">Rapor göndermeye izin ver ve başla</button>
+				<button class="pt-btn" id="pt-no">Rapor göndermeden başla</button>
+				<small>İzin vermezseniz hiçbir şey gönderilmez; hata olursa raporu kendiniz kopyalayabilirsiniz. Seçiminizi sayfayı yenileyerek değiştirebilirsiniz.</small>
+			</div>
+		</div>
+
+		<button id="pt-fab" type="button">Hata raporu</button>
+		<div id="pt-report">
+			<div>
+				<b>Hata raporu</b>
+				<p id="pt-report-note" style="font-size:.85rem;margin:.3rem 0"></p>
+				<textarea id="pt-report-text" readonly></textarea>
+				<button class="pt-btn primary" id="pt-report-copy" type="button">Kopyala</button>
+				<button class="pt-btn" id="pt-report-send" type="button" style="display:none">Geliştiriciye gönder</button>
+				<button class="pt-btn" id="pt-report-close" type="button">Kapat</button>
+			</div>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7237620,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		PT.err('yükleme', (err && err.message) || err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('Bilinmeyen bir hata oluştu.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	/* rapor penceresi düğmeleri */
+	document.getElementById('pt-fab').addEventListener('click', () => PT.openReport(''));
+	document.getElementById('pt-report-close').addEventListener('click', () => { document.getElementById('pt-report').style.display = 'none'; });
+	document.getElementById('pt-report-copy').addEventListener('click', () => {
+		const ta = document.getElementById('pt-report-text');
+		ta.select();
+		const done = () => { document.getElementById('pt-report-copy').textContent = 'Kopyalandı'; };
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(ta.value).then(done, () => { try { document.execCommand('copy'); done(); } catch (e) {} });
+		} else { try { document.execCommand('copy'); done(); } catch (e) {} }
+	});
+	document.getElementById('pt-report-send').addEventListener('click', () => {
+		const ok = PT.sendNow();
+		document.getElementById('pt-report-send').textContent = ok ? 'Gönderildi' : 'Gönderilemedi';
+	});
+
+	function launch() {
+		document.getElementById('pt-consent').remove();
+		PT.resumeAudio();
+		PT.crumb('oyun başlatılıyor');
+		try { sessionStorage.removeItem('tss_errs'); } catch (e) {}
+		const missing = Engine.getMissingFeatures({
+			threads: GODOT_THREADS_ENABLED,
+		});
+		if (missing.length !== 0) {
+			const missingMsg = 'Hata\nBu tarayıcıda oyunu çalıştırmak için gereken özellikler eksik:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+			return;
+		}
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			PT.crumb('oyun açıldı');
+			window.__tssStarted = true;
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+
+	/* onay: kullanıcı seçmeden hiçbir şey gönderilmez; düğme dokunuşu sesi de açar */
+	PT.cfgReady.then(() => {
+		const q = new URLSearchParams(location.search);
+		const yes = document.getElementById('pt-yes');
+		const no = document.getElementById('pt-no');
+		if (!PT.cfg.formUrl || !PT.cfg.entryId) {
+			yes.style.display = 'none';
+			no.textContent = 'Başla';
+			no.classList.add('primary');
+		}
+		yes.addEventListener('click', () => { PT.consent = true; PT.crumb('rapor izni: evet'); launch(); });
+		no.addEventListener('click', () => { PT.consent = false; PT.crumb('rapor izni: hayır'); launch(); });
+		if (q.get('autostart') === '1') { launch(); }   // yalnızca otomatik duman testi için
+	});
+}());
+		</script>
+	</body>
+</html>
+
