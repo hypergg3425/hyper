@@ -347,6 +347,7 @@ const engine = new Engine(GODOT_CONFIG);
 			},
 		}).then(() => {
 			PT.crumb('oyun açıldı');
+			if (new URLSearchParams(location.search).get('rapor-testi') === '1') { PT.err('deneme', 'elle tetiklenen deneme raporu'); }
 			window.__tssStarted = true;
 			setStatusMode('hidden');
 		}, displayFailureNotice);
